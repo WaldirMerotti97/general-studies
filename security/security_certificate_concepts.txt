@@ -1,0 +1,100 @@
+1) Generate Certificate Authority (Root CA). 
+
+Root CA -> So we can trust a certificate, the certificate authority which signed the certificate must be trustable, who are they in the market? e.g. let's encrypt, amazon, etc. 
+Locally we can simulate the CA so we can create the certificates
+The certificate is always related to a domain e.g. *.excalidraw.com (CN or Common Name)
+
+What is creating a CA?
+
+It is basically creating a key in RSA standard and then create the certificate based on the key (root-ca.key and root-ca.crt, respectively) 
+We can use openssl cli tool to make it all.
+
+ENHANCED CA CREATION FLOW:
+a) Generate CA private key (root-ca.key) - Keep this EXTREMELY secure, it signs all certificates
+b) Create self-signed CA certificate (root-ca.crt) - Contains CA's public key and identity
+c) Install CA certificate in browsers/systems to establish trust chain
+
+OpenSSL commands:
+# Generate CA private key (4096 bits for security)
+openssl genrsa -out root-ca.key 4096
+
+# Create self-signed CA certificate
+openssl req -new -x509 -days 365 -key root-ca.key -out root-ca.crt
+
+2) Certificate Signing Request (CSR)
+
+Generating a cert is not enough, we need to request a signature and it will remain in a queue, be approved and then be emitted. We can also use openssl to generate the signing request request.csr and the request key request.key
+
+ENHANCED CSR PROCESS:
+- CSR contains server's public key + domain information
+- NEVER contains private key (security principle)
+- Includes Subject Alternative Names (SAN) for multiple domains
+- In production: CA validates domain ownership before signing
+
+OpenSSL commands:
+# Generate server private key
+openssl genrsa -out server.key 2048
+
+# Create CSR with domain info
+openssl req -new -key server.key -out server.csr
+
+3) Generate Certificates
+
+Once we have done step 1 and 2, we generate a certificate, for example, to nginx using openssl through the files root-ca.key, root-ca.crt and request.csr, generating the nginx-cert.crt file
+
+ENHANCED CERTIFICATE GENERATION:
+- CA validates CSR authenticity and domain ownership (production)
+- CA signs CSR with CA private key to create trusted certificate
+- Result: server certificate that browsers will trust if CA is trusted
+
+OpenSSL command:
+# CA signs the CSR to create server certificate
+openssl x509 -req -in server.csr -CA root-ca.crt -CAkey root-ca.key -CAcreateserial -out server.crt -days 365
+
+COMPLETE HTTPS SETUP:
+1. Server needs: server.key (private) + server.crt (public certificate)
+2. Clients need: root-ca.crt installed in trust store
+3. Browser verifies: certificate chain → domain match → expiration
+
+4) Certificate Types
+
+    - X509 e.g. nginx
+        a. Contains only public key
+        b. Standard format for SSL/TLS certificates
+        c. Base64 encoded, readable text format
+    - PKCS12 (Public Key Cryptography Standard) e.g. kestrel (.net core)
+        a. Group many certs and keys in the same file
+        b. contains public and private key
+        c. Password protected binary format
+        d. Convenient for bundling certificate chains
+
+CONVERSION BETWEEN FORMATS:
+# X.509 to PKCS12
+openssl pkcs12 -export -out certificate.p12 -inkey server.key -in server.crt -certfile root-ca.crt
+
+# PKCS12 to X.509
+openssl pkcs12 -in certificate.p12 -out certificate.pem -nodes
+
+5) General Concepts: 
+    - openssl cli tool
+    - certificate chain (Root CA → Intermediate CA → Server Certificate)
+    - trust store (where browsers/systems store trusted CA certificates)
+    - certificate validation (chain of trust, domain match, expiration check)
+    - Subject Alternative Names (SAN) for multiple domains in one certificate
+
+SECURITY BEST PRACTICES:
+- Use 2048+ bit RSA keys (4096 for CA)
+- Keep private keys secure and encrypted
+- Use strong passwords for PKCS12 files
+- Regular certificate rotation (shorter validity periods)
+- Monitor certificate expiration dates
+
+Whenever we work with HTTPS PROTOCOL, we need to use certificates, and they are always generated from a domain... When working locally we can create a domain and use certificates. 
+RSA pattern -> public and private key
+
+LOCAL DEVELOPMENT TIPS:
+- Add custom domains to /etc/hosts file
+- Install root CA in browser trust store
+- Use wildcard certificates for subdomains
+- Consider mkcert tool for easier local certificate management
+
